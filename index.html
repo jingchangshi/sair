@@ -327,7 +327,7 @@
       </div>
       <div class="info-block">
         <div class="info-label">参数调节方式</div>
-        <div class="info-path">Surge 首页 &gt; 模块 &gt; SAIR &gt; <b>编辑参数</b>，可直接使用原生表单配置 endpoint、api_key、model 等参数；亦可在代理启动后在 Safari 打开 <code>http://sair.box</code> 进行可视化调节。</div>
+        <div class="info-path">Surge 首页 &gt; 模块 &gt; SAIR &gt; <b>编辑参数</b>，可直接使用原生表单配置 endpoint、api_key、model 等参数；亦可在代理启动后在 Safari 打开 <code>http://sair.1031989.xyz</code> 进行可视化调节。</div>
       </div>
     </div>
 
@@ -405,7 +405,7 @@
       </div>
       <div class="info-block">
         <div class="info-label">快捷参数配置 (推荐)</div>
-        <div class="info-path">启动代理后，在 Safari 打开 <b><a href="http://sair.box" target="_blank" style="color:#38bdf8;text-decoration:none;">http://sair.box</a></b>，即可通过自包含的 Apple Liquid Glass 风格控制台一键修改与测试！</div>
+        <div class="info-path">启动代理后，在 Safari 打开 <b><a href="http://sair.1031989.xyz" target="_blank" style="color:#38bdf8;text-decoration:none;">http://sair.1031989.xyz</a></b>，即可通过自包含的 Apple Liquid Glass 风格控制台一键修改与测试！</div>
       </div>
     </div>
 
@@ -444,7 +444,7 @@
       </div>
       <div class="info-block">
         <div class="info-label">快捷参数配置 (推荐)</div>
-        <div class="info-path">启动代理后，在 Safari 打开 <b><a href="http://sair.box" target="_blank" style="color:#38bdf8;text-decoration:none;">http://sair.box</a></b>，即可通过自包含的控制台修改参数并写入 <code>ctx.storage</code>。</div>
+        <div class="info-path">启动代理后，在 Safari 打开 <b><a href="http://sair.1031989.xyz" target="_blank" style="color:#38bdf8;text-decoration:none;">http://sair.1031989.xyz</a></b>，即可通过自包含的控制台修改参数并写入 <code>ctx.storage</code>。</div>
       </div>
     </div>
 
@@ -483,7 +483,7 @@
       </div>
       <div class="info-block">
         <div class="info-label">快捷参数配置 (推荐)</div>
-        <div class="info-path">启动代理后，在 Safari 打开 <b><a href="http://sair.box" target="_blank" style="color:#38bdf8;text-decoration:none;">http://sair.box</a></b>，即可通过自包含的控制台修改参数并写入 <code>$prefs</code>。</div>
+        <div class="info-path">启动代理后，在 Safari 打开 <b><a href="http://sair.1031989.xyz" target="_blank" style="color:#38bdf8;text-decoration:none;">http://sair.1031989.xyz</a></b>，即可通过自包含的控制台修改参数并写入 <code>$prefs</code>。</div>
       </div>
     </div>
 
@@ -522,7 +522,7 @@
       </div>
       <div class="info-block">
         <div class="info-label">参数调节方式</div>
-        <div class="info-path">Shadowrocket 配置 &gt; 模块 &gt; 点击 SAIR &gt; <b>编辑参数</b>，可直接使用原生表单配置；亦可在 Safari 打开 <code>http://sair.box</code> 进行可视化调节。</div>
+        <div class="info-path">Shadowrocket 配置 &gt; 模块 &gt; 点击 SAIR &gt; <b>编辑参数</b>，可直接使用原生表单配置；亦可在 Safari 打开 <code>http://sair.1031989.xyz</code> 进行可视化调节。</div>
       </div>
     </div>
   </div>
@@ -537,15 +537,15 @@
       无论使用 Surge、Loon、Stash、Shadowrocket、Quantumult X 还是 Egern，只要启动对应客户端的代理与 MITM 后，直接在 Safari 访问：
     </p>
     <div class="code-box" style="margin: 12px 0;">
-      <span>http://sair.box</span>
-      <button class="copy-btn" onclick="copyText('http://sair.box')">
+      <span>http://sair.1031989.xyz</span>
+      <button class="copy-btn" onclick="copyText('http://sair.1031989.xyz')">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path></svg>
       </button>
     </div>
     <ul style="font-size: 12px; color: var(--text-muted); padding-left: 18px; margin: 0; line-height: 1.7;">
       <li><b>一键预设</b>：支持 OpenAI、DeepSeek、Gemini、Moonshot、Ollama 快速填充。</li>
-      <li><b>安全加固持久化</b>：通过同源 POST JSON + <code>X-SAIR-Token</code> 写入客户端持久化存储，页面不回显明文 API Key。</li>
-      <li><b>探针测试</b>：内置上游连通性与模型列表探测（<code>POST /sair/models</code>）。</li>
+      <li><b>即时持久化</b>：点击保存立即写入客户端持久化存储（$persistentStore / $prefs / ctx.storage），优先于默认参数生效。</li>
+      <li><b>探针测试</b>：内置上游连通性与模型列表探测（/sair/models）。</li>
     </ul>
   </div>
 
