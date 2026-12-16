@@ -1,31 +1,24 @@
 #!name=SAIR - Siri-ously AI Router
-#!desc=国行 Apple 智能大模型重写模块：通过 Surge 本地脚本重写，将写作工具、Siri 问答与视觉智能透明转接至自定义 OpenAI 兼容模型。安装后开启模块，在 Safari 访问 http://sair.box 即可直达 Liquid Glass 控制台配置全部参数与人格设定。
+#!desc=国行 Apple 智能大模型重写模块：通过 Surge 本地脚本重写，将写作工具、Siri 问答与视觉智能透明转接至自定义 OpenAI 兼容模型。安装后开启模块，在 Safari 访问 http://sair.1031989.xyz 即可直达 Liquid Glass 控制台配置全部参数与人格设定。
 #!author=boitar
 #!category=AI / Automation
 #!system=ios
 
 [General]
-force-http-engine-hosts = %APPEND% sair.box, *.sair.box, sair.hub, *.sair.hub, sair.ai, *.sair.ai
+force-http-engine-hosts = %APPEND% sair.1031989.xyz
 
 [Host]
-sair.box = 198.18.41.218
-sair.hub = 198.18.41.219
-sair.ai = 198.18.41.220
+sair.1031989.xyz = 198.18.41.218
 
 [Rule]
-DOMAIN,sair.box,DIRECT
-DOMAIN,sair.hub,DIRECT
-DOMAIN,sair.ai,DIRECT
-DOMAIN-SUFFIX,sair.box,DIRECT
-DOMAIN-SUFFIX,sair.hub,DIRECT
-DOMAIN-SUFFIX,sair.ai,DIRECT
+DOMAIN,sair.1031989.xyz,DIRECT
 
 [MITM]
-hostname = %APPEND% prod-yabuli.qianwen.com, sair.box, *.sair.box, sair.hub, *.sair.hub, sair.ai, *.sair.ai
+hostname = %APPEND% prod-yabuli.qianwen.com, sair.1031989.xyz
 
 [Script]
-# SAIR Web Dashboard & Inspector Route (http://sair.box or http://sair.hub)
-SAIR Dashboard = type=http-request,pattern=^https?:\/\/(sair\.(box|hub|ai|local)|127\.0\.0\.1(:[0-9]+)?\/sair|localhost(:[0-9]+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$,requires-body=true,timeout=15,script-path=https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js
+# SAIR Web Dashboard & Inspector Route (http://sair.1031989.xyz)
+SAIR Dashboard = type=http-request,pattern=^https?:\/\/(sair\.1031989\.xyz|sair\.local|127\.0\.0\.1(:[0-9]+)?\/sair|localhost(:[0-9]+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$,requires-body=true,timeout=15,script-path=https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js
 
 # Apple Intelligence Interception Hooks
 SAIR Request = type=http-request,pattern=^https:\/\/prod-yabuli\.qianwen\.com\/.*,requires-body=true,max-size=16777216,timeout=60,script-path=https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js

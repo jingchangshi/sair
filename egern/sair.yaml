@@ -1,40 +1,23 @@
 name: SAIR - Siri-ously AI Router
-description: 国行 Apple 智能大模型重写模块：通过 Egern 模块与脚本重写将 Apple 智能请求转接至自定义大模型服务。安装后在 Safari 访问 http://sair.box 即可直达 Liquid Glass 控制台。
+description: 国行 Apple 智能大模型重写模块：通过 Egern 模块与脚本重写将 Apple 智能请求转接至自定义大模型服务。安装后在 Safari 访问 http://sair.1031989.xyz 即可直达 Liquid Glass 控制台。
 author: boitar
 homepage: https://github.com/jingchangshi/sair
 
 hosts:
-  sair.box: 198.18.41.218
-  sair.hub: 198.18.41.219
-  sair.ai: 198.18.41.220
+  sair.1031989.xyz: 198.18.41.218
 
 rules:
-  - domain: sair.box
-    policy: DIRECT
-  - domain: sair.hub
-    policy: DIRECT
-  - domain: sair.ai
-    policy: DIRECT
-  - domain_suffix: sair.box
-    policy: DIRECT
-  - domain_suffix: sair.hub
-    policy: DIRECT
-  - domain_suffix: sair.ai
+  - domain: sair.1031989.xyz
     policy: DIRECT
 
 mitm:
   hostnames:
     - prod-yabuli.qianwen.com
-    - sair.box
-    - "*.sair.box"
-    - sair.hub
-    - "*.sair.hub"
-    - sair.ai
-    - "*.sair.ai"
+    - sair.1031989.xyz
 
 scriptings:
   - name: SAIR Dashboard
-    match: ^https?:\/\/(sair\.(box|hub|ai|local)|127\.0\.0\.1(:[0-9]+)?\/sair|localhost(:[0-9]+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$
+    match: ^https?:\/\/(sair\.1031989\.xyz|sair\.local|127\.0\.0\.1(:[0-9]+)?\/sair|localhost(:[0-9]+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$
     type: request
     require_body: true
     timeout: 15

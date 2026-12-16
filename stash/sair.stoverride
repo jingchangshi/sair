@@ -1,43 +1,24 @@
 name: "SAIR - Siri-ously AI Router"
-desc: "国行 Apple 智能大模型重写覆写规则：通过 Stash 本地脚本重写，将写作工具、Siri 问答与视觉智能透明转接至自定义 OpenAI 兼容模型。安装后开启覆写，在 Safari 访问 http://sair.box 即可直达控制台配置全部参数与人格设定。"
-openUrl: "http://sair.box"
+desc: "国行 Apple 智能大模型重写覆写规则：通过 Stash 本地脚本重写，将写作工具、Siri 问答与视觉智能透明转接至自定义 OpenAI 兼容模型。安装后开启覆写，在 Safari 访问 http://sair.1031989.xyz 即可直达控制台配置全部参数与人格设定。"
+openUrl: "http://sair.1031989.xyz"
 author: "boitar"
 homepage: "https://github.com/jingchangshi/sair"
 
 hosts:
-  sair.box: 198.18.41.218
-  sair.hub: 198.18.41.219
-  sair.ai: 198.18.41.220
+  sair.1031989.xyz: 198.18.41.218
 
 rules:
-  - DOMAIN,sair.box,DIRECT
-  - DOMAIN,sair.hub,DIRECT
-  - DOMAIN,sair.ai,DIRECT
-  - DOMAIN-SUFFIX,sair.box,DIRECT
-  - DOMAIN-SUFFIX,sair.hub,DIRECT
-  - DOMAIN-SUFFIX,sair.ai,DIRECT
+  - DOMAIN,sair.1031989.xyz,DIRECT
 
 http:
   force-http-engine:
-    - "sair.box:80"
-    - "sair.hub:80"
-    - "sair.ai:80"
-    - "*.sair.box:80"
-    - "*.sair.hub:80"
-    - "*.sair.ai:80"
+    - "sair.1031989.xyz:80"
     - "198.18.41.218:80"
-    - "198.18.41.219:80"
-    - "198.18.41.220:80"
   mitm:
     - "prod-yabuli.qianwen.com"
-    - "sair.box"
-    - "*.sair.box"
-    - "sair.hub"
-    - "*.sair.hub"
-    - "sair.ai"
-    - "*.sair.ai"
+    - "sair.1031989.xyz"
   script:
-    - match: '^https?:\/\/(sair\.(box|hub|ai|local)|127\.0\.0\.1(:[0-9]+)?\/sair|localhost(:[0-9]+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$'
+    - match: '^https?:\/\/(sair\.1031989\.xyz|sair\.local|127\.0\.0\.1(:[0-9]+)?\/sair|localhost(:[0-9]+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$'
       name: SAIR Dashboard
       type: request
       require-body: true
