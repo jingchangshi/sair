@@ -1,7 +1,7 @@
 name: SAIR - Siri-ously AI Router
 description: 国行 Apple 智能大模型重写模块：通过 Egern 模块与脚本重写将 Apple 智能请求转接至自定义大模型服务。安装后在 Safari 访问 http://sair.box 即可直达 Liquid Glass 控制台。
 author: boitar
-homepage: https://github.com/boitar/sair
+homepage: https://github.com/jingchangshi/sair
 
 hosts:
   sair.box: 198.18.41.218
@@ -36,20 +36,20 @@ scriptings:
   - name: SAIR Dashboard
     match: ^https?:\/\/(sair\.(box|hub|ai|local)|127\.0\.0\.1(:[0-9]+)?\/sair|localhost(:[0-9]+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$
     type: request
-    require_body: false
+    require_body: true
     timeout: 15
-    script_url: https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js
+    script_url: https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js
 
   - name: SAIR Request
     match: ^https:\/\/prod-yabuli\.qianwen\.com\/.*
     type: request
     require_body: true
     timeout: 60
-    script_url: https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js
+    script_url: https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js
 
   - name: SAIR Response
     match: ^https:\/\/prod-yabuli\.qianwen\.com\/.*
     type: response
     require_body: true
     timeout: 60
-    script_url: https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js
+    script_url: https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js

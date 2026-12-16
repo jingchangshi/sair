@@ -2,7 +2,7 @@ name: "SAIR - Siri-ously AI Router"
 desc: "国行 Apple 智能大模型重写覆写规则：通过 Stash 本地脚本重写，将写作工具、Siri 问答与视觉智能透明转接至自定义 OpenAI 兼容模型。安装后开启覆写，在 Safari 访问 http://sair.box 即可直达控制台配置全部参数与人格设定。"
 openUrl: "http://sair.box"
 author: "boitar"
-homepage: "https://github.com/boitar/sair"
+homepage: "https://github.com/jingchangshi/sair"
 
 hosts:
   sair.box: 198.18.41.218
@@ -40,7 +40,7 @@ http:
     - match: '^https?:\/\/(sair\.(box|hub|ai|local)|127\.0\.0\.1(:[0-9]+)?\/sair|localhost(:[0-9]+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$'
       name: SAIR Dashboard
       type: request
-      require-body: false
+      require-body: true
       timeout: 15
     - match: '^https:\/\/prod-yabuli\.qianwen\.com\/.*'
       name: SAIR Request
@@ -57,11 +57,11 @@ http:
 
 script-providers:
   SAIR Dashboard:
-    url: https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js
+    url: https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js
     interval: 86400
   SAIR Request:
-    url: https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js
+    url: https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js
     interval: 86400
   SAIR Response:
-    url: https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js
+    url: https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js
     interval: 86400

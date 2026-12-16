@@ -1,7 +1,7 @@
 #!name = SAIR - Siri-ously AI Router
 #!desc = 国行 Apple 智能大模型重写插件：通过 Loon 本地脚本重写将写作工具、Siri 问答与视觉智能转接至自定义大模型，支持原生参数调节与 Web 控制台。
 #!author = boitar
-#!homepage = https://github.com/boitar/sair
+#!homepage = https://github.com/jingchangshi/sair
 #!system = iOS,iPadOS
 #!loon_version = 3.5.1(983)
 #!date = 2026-11-06
@@ -34,9 +34,9 @@ DOMAIN-SUFFIX,sair.hub,DIRECT
 DOMAIN-SUFFIX,sair.ai,DIRECT
 
 [Script]
-request if ${url} ~= /^https?:\/\/(?:sair\.(?:box|hub|ai|local)|127\.0\.0\.1(?::\d+)?\/sair|localhost(?::\d+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$/i then script("https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js", {${endpoint}, ${api_key}, ${model}, ${notify}, ${fallback}, ${timeout_siri}, ${timeout_writing}, ${timeout_vision}, ${siri_prompt}}) with tag="SAIR Inspector Request", timeout=20, requires_body=false
-request if ${url} ~= /^https:\/\/prod-yabuli\.qianwen\.com\/.*/i then script("https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js", {${endpoint}, ${api_key}, ${model}, ${notify}, ${fallback}, ${timeout_siri}, ${timeout_writing}, ${timeout_vision}, ${siri_prompt}}) with tag="SAIR Request", timeout=60, requires_body=true
-response if ${url} ~= /^https:\/\/prod-yabuli\.qianwen\.com\/.*/i then script("https://raw.githubusercontent.com/boitar/sair/main/scripts/sair_adapter.js", {${endpoint}, ${api_key}, ${model}, ${notify}, ${fallback}, ${timeout_siri}, ${timeout_writing}, ${timeout_vision}, ${siri_prompt}}) with tag="SAIR Response", timeout=60, requires_body=true
+request if ${url} ~= /^https?:\/\/(?:sair\.(?:box|hub|ai|local)|127\.0\.0\.1(?::\d+)?\/sair|localhost(?::\d+)?\/sair|prod-yabuli\.qianwen\.com\/sair)(?:[/?].*)?$/i then script("https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js", {${endpoint}, ${api_key}, ${model}, ${notify}, ${fallback}, ${timeout_siri}, ${timeout_writing}, ${timeout_vision}, ${siri_prompt}}) with tag="SAIR Inspector Request", timeout=20, requires_body=true
+request if ${url} ~= /^https:\/\/prod-yabuli\.qianwen\.com\/.*/i then script("https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js", {${endpoint}, ${api_key}, ${model}, ${notify}, ${fallback}, ${timeout_siri}, ${timeout_writing}, ${timeout_vision}, ${siri_prompt}}) with tag="SAIR Request", timeout=60, requires_body=true
+response if ${url} ~= /^https:\/\/prod-yabuli\.qianwen\.com\/.*/i then script("https://raw.githubusercontent.com/jingchangshi/sair/main/scripts/sair_adapter.js", {${endpoint}, ${api_key}, ${model}, ${notify}, ${fallback}, ${timeout_siri}, ${timeout_writing}, ${timeout_vision}, ${siri_prompt}}) with tag="SAIR Response", timeout=60, requires_body=true
 
 [MITM]
 hostname = prod-yabuli.qianwen.com, sair.box, *.sair.box, sair.hub, *.sair.hub, sair.ai, *.sair.ai
