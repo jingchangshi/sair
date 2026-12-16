@@ -187,7 +187,7 @@ function verifyConsoleMutationRequest(url, headers) {
     return { ok: false, status: 403, error: "Cross-origin preflight is not permitted" };
   }
   if (method !== "POST") {
-    return { ok: false, status: 405, error: "Method Not Allowed: use POST via the local Web console (http://sair.box)" };
+    return { ok: false, status: 405, error: "Method Not Allowed: use POST via the local Web console (http://sair.1031989.xyz)" };
   }
 
   const secFetchSite = getHeaderCaseInsensitive(headers, "Sec-Fetch-Site").trim().toLowerCase();
@@ -561,8 +561,11 @@ function parseUrlQuery(url) {
 
 function handleInspectorRoute(url, config) {
   if (!url) return false;
-  const isDedicatedHost = url.includes("sair.box") || url.includes("sair.hub") || url.includes("sair.ai") || url.includes("sair.local") || url.includes("127.0.0.1") || url.includes("localhost");
-  const isSairPath = url.includes("/sair");
+  const reqHost = extractHostFromUrl(url);
+  const pathMatch = String(url || "").match(/^https?:\/\/[^\/?#]+(\/[^?#]*)?/i);
+  const reqPath = pathMatch && pathMatch[1] ? pathMatch[1] : "/";
+  const isDedicatedHost = reqHost === "sair.1031989.xyz" || reqHost === "sair.local" || reqHost === "127.0.0.1" || reqHost === "localhost";
+  const isSairPath = reqPath === "/sair" || reqPath.indexOf("/sair/") === 0;
   if (!isDedicatedHost && !isSairPath) return false;
 
   // If this inspector route is being invoked in response phase,
@@ -1439,7 +1442,7 @@ function renderWebConfigDashboard(config, clientRuntime, updateNotice, consoleTo
     ${noticeHtml}
 
     <div style="background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);padding:10px 14px;border-radius:12px;margin-bottom:16px;font-size:12px;color:#38bdf8;line-height:1.5;">
-      💡 <b>贴心提示</b>：开箱即用，免配证书！随时通过 Safari 访问 <code>http://sair.box</code> 或 <code>http://sair.hub</code> 即可配置。<br />
+      💡 <b>贴心提示</b>：开箱即用，免配证书！随时通过 Safari 访问 <code>http://sair.1031989.xyz</code> 即可配置。<br />
       Apple 智能与 Siri 的实际劫持需要 Surge 开启「MITM」并信任 CA 证书。
     </div>
 
@@ -1599,7 +1602,7 @@ function renderWebConfigDashboard(config, clientRuntime, updateNotice, consoleTo
 
     <div class="footer-links">
       <p>持久化存储将覆盖模块默认参数 · 适用于全客户端<br />
-      本地地址：<a href="http://sair.box">http://sair.box</a> · <a href="http://sair.hub">http://sair.hub</a> · <a href="/sair/status?format=json" target="_blank">查看 JSON 状态</a> · <a href="https://github.com/jingchangshi/sair" target="_blank">GitHub: jingchangshi/sair</a> · <a href="https://linux.do" target="_blank" rel="noopener noreferrer">LINUX DO 社区</a></p>
+      本地地址：<a href="http://sair.1031989.xyz">http://sair.1031989.xyz</a> · <a href="/sair/status?format=json" target="_blank">查看 JSON 状态</a> · <a href="https://github.com/jingchangshi/sair" target="_blank">GitHub: jingchangshi/sair</a> · <a href="https://linux.do" target="_blank" rel="noopener noreferrer">LINUX DO 社区</a></p>
     </div>
   </div>
 
