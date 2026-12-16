@@ -28,6 +28,7 @@
 <p align="center">
   <a href="#key-features">Key features</a> ·
   <a href="#architecture-and-request-flow">Architecture</a> ·
+  <a href="#security-hardening--recommended-usage">Security</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#one-click-installation">One-click install</a> ·
   <a href="#configuration-reference">Configuration</a> ·
@@ -61,7 +62,7 @@ The native **Writing Tools**, **Siri QA**, and **Visual Intelligence** entry poi
 | **Multimodal passthrough** | Recursively extracts Base64 images or image URLs and converts them into OpenAI Vision-compatible `image_url` messages. |
 | **Scenario-aware timeouts** | Uses separate timeout windows for Siri, Visual Intelligence, and Writing Tools to reduce client disconnects. |
 | **Official fallback** | Passes through the original Qwen response when the custom gateway times out or returns an error. |
-| **Safari inspector** | Use `/sair/status` for a masked runtime configuration and `/sair/models` to discover upstream models. |
+| **Hardened local console** | Removes CORS `*`, never renders plaintext API keys in HTML, and enforces `POST` + same-origin + `X-SAIR-Token` CSRF protection. |
 
 ### Native scenario adaptation
 
@@ -96,6 +97,22 @@ sequenceDiagram
 
 See [`docs/protocol_analysis.md`](docs/protocol_analysis.md) for the complete topology, event hierarchy, and JSON contracts.
 
+## Security Hardening & Recommended Usage
+
+This repository is a hardened fork of [`boitar/sair`](https://github.com/boitar/sair) (`v1.3.0-hardened`) addressing the security and privacy findings from a full source audit:
+
+1. **Eliminated Cross-Origin API Key Theft & GET CSRF**:
+   - Removed `Access-Control-Allow-Origin: *` from all console/inspector responses and added `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`.
+   - The HTML console **never embeds the plaintext API key** (shows only a masked hint such as `sk-p••••••••xxxx`). Leave the API key field blank when saving other settings to preserve the existing key, enter a new key to overwrite, or check the explicit clear checkbox to remove it.
+   - `/sair/config`, `/sair/models`, and `/sair/reset` now require **`POST` JSON bodies**, same-origin checks (`Origin` / `Sec-Fetch-Site`), and a persistent random `X-SAIR-Token` header. Legacy `GET` calls to those routes return `405 Method Not Allowed`.
+   - API keys are no longer passed in URL query strings, preventing leakage into browser history or proxy HTTP logs.
+2. **Ephemeral Prompt/Image Cache Cleanup**:
+   - `SAIR_LATEST_PROMPT`, `SAIR_LATEST_IMAGE`, `SAIR_LATEST_SCENARIO`, and `SAIR_LATEST_TIME` are immediately wiped upon response completion, fallback, or timeout.
+3. **Supply-Chain Ownership & Commit Pinning**:
+   - All 6 client configs now point to `jingchangshi/sair` with `requires-body=true` (`script-request-body` on Quantumult X) enabled for the dashboard route.
+   - After merging, pin `script-path` / `script_url` to a fixed commit SHA (`https://raw.githubusercontent.com/jingchangshi/sair/<COMMIT_SHA>/scripts/sair_adapter.js`) and disable the `SAIR Dashboard` rule once configuration is complete.
+   - **Privacy note**: Dual-Hook still forwards the original prompt/image to `prod-yabuli.qianwen.com` to obtain the 27-state SSE skeleton before replacing the response. Use a dedicated, low-quota API key.
+
 ## Quick start
 
 ### Prerequisites
@@ -108,19 +125,19 @@ See [`docs/protocol_analysis.md`](docs/protocol_analysis.md) for the complete to
 ### One-click installation
 
 > [!TIP]
-> 🚀 **[Open Web Installation Portal (supports Safari one-click import into proxy apps)](https://boitar.github.io/sair/)**
+> 🚀 **[Open Web Installation Portal (supports Safari one-click import into proxy apps)](https://jingchangshi.github.io/sair/)**
 > Open the page in iOS Safari and tap any install button to trigger native client installation for Surge, Loon, Stash, Egern, Quantumult X, or Shadowrocket.
 
 You can also trigger client import directly using the official **URL Scheme** links or copy the addresses:
 
 | Client | Quick Import Scheme (Seamless In-Place Updates) | Direct Download (GitHub Raw) | CDN Mirror (Fastly jsDelivr) |
 | :--- | :--- | :--- | :--- |
-| **Surge** | [Install Surge Module](surge:///install-module?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fsgmodule%2Fsair.sgmodule)<br />`surge:///install-module?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fsgmodule%2Fsair.sgmodule` | [`sair.sgmodule`](https://raw.githubusercontent.com/boitar/sair/main/sgmodule/sair.sgmodule) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/sgmodule/sair.sgmodule) |
-| **Loon** | [Install Loon Plugin](loon://import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Floon%2Fsair.plugin)<br />`loon://import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Floon%2Fsair.plugin` | [`sair.plugin`](https://raw.githubusercontent.com/boitar/sair/main/loon/sair.plugin) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/loon/sair.plugin) |
-| **Stash** | [Install Stash Override](stash://install-override?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fstash%2Fsair.stoverride)<br />`stash://install-override?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fstash%2Fsair.stoverride` | [`sair.stoverride`](https://raw.githubusercontent.com/boitar/sair/main/stash/sair.stoverride) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/stash/sair.stoverride) |
-| **Egern** | [Install Egern Module](egern:///modules/new?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fegern%2Fsair.yaml)<br />`egern:///modules/new?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fegern%2Fsair.yaml` | [`sair.yaml`](https://raw.githubusercontent.com/boitar/sair/main/egern/sair.yaml) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/egern/sair.yaml) |
-| **Quantumult X** | [Install QX Snippet](quantumult-x:///add-resource?remote-resource=%7B%22rewrite_remote%22%3A%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fquantumultx%2Fsair.snippet%22%5D%7D)<br />`quantumult-x:///add-resource?remote-resource={"rewrite_remote":["https://raw.githubusercontent.com/boitar/sair/main/quantumultx/sair.snippet"]}` | [`sair.snippet`](https://raw.githubusercontent.com/boitar/sair/main/quantumultx/sair.snippet) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/quantumultx/sair.snippet) |
-| **Shadowrocket** | [Install Shadowrocket Module](shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fshadowrocket%2Fsair.sgmodule)<br />`shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fshadowrocket%2Fsair.sgmodule` | [`sair.sgmodule`](https://raw.githubusercontent.com/boitar/sair/main/shadowrocket/sair.sgmodule) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/shadowrocket/sair.sgmodule) |
+| **Surge** | [Install Surge Module](surge:///install-module?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fsgmodule%2Fsair.sgmodule)<br />`surge:///install-module?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fsgmodule%2Fsair.sgmodule` | [`sair.sgmodule`](https://raw.githubusercontent.com/jingchangshi/sair/main/sgmodule/sair.sgmodule) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/sgmodule/sair.sgmodule) |
+| **Loon** | [Install Loon Plugin](loon://import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Floon%2Fsair.plugin)<br />`loon://import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Floon%2Fsair.plugin` | [`sair.plugin`](https://raw.githubusercontent.com/jingchangshi/sair/main/loon/sair.plugin) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/loon/sair.plugin) |
+| **Stash** | [Install Stash Override](stash://install-override?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fstash%2Fsair.stoverride)<br />`stash://install-override?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fstash%2Fsair.stoverride` | [`sair.stoverride`](https://raw.githubusercontent.com/jingchangshi/sair/main/stash/sair.stoverride) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/stash/sair.stoverride) |
+| **Egern** | [Install Egern Module](egern:///modules/new?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fegern%2Fsair.yaml)<br />`egern:///modules/new?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fegern%2Fsair.yaml` | [`sair.yaml`](https://raw.githubusercontent.com/jingchangshi/sair/main/egern/sair.yaml) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/egern/sair.yaml) |
+| **Quantumult X** | [Install QX Snippet](quantumult-x:///add-resource?remote-resource=%7B%22rewrite_remote%22%3A%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fquantumultx%2Fsair.snippet%22%5D%7D)<br />`quantumult-x:///add-resource?remote-resource={"rewrite_remote":["https://raw.githubusercontent.com/jingchangshi/sair/main/quantumultx/sair.snippet"]}` | [`sair.snippet`](https://raw.githubusercontent.com/jingchangshi/sair/main/quantumultx/sair.snippet) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/quantumultx/sair.snippet) |
+| **Shadowrocket** | [Install Shadowrocket Module](shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fshadowrocket%2Fsair.sgmodule)<br />`shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fshadowrocket%2Fsair.sgmodule` | [`sair.sgmodule`](https://raw.githubusercontent.com/jingchangshi/sair/main/shadowrocket/sair.sgmodule) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/shadowrocket/sair.sgmodule) |
 
 ### Manual Surge module installation
 
@@ -128,9 +145,9 @@ You can also trigger client import directly using the official **URL Scheme** li
 
 **Release Direct Download (Recommended)**:
 ```text
-https://github.com/boitar/sair/releases/latest/download/sair.sgmodule
+https://github.com/jingchangshi/sair/releases/latest/download/sair.sgmodule
 ```
-*(Fallback GitHub Raw: `https://raw.githubusercontent.com/boitar/sair/main/sgmodule/sair.sgmodule`)*
+*(Fallback GitHub Raw: `https://raw.githubusercontent.com/jingchangshi/sair/main/sgmodule/sair.sgmodule`)*
 
 The module adds the MITM hostname and registers SAIR's request and response hooks automatically.
 
@@ -140,9 +157,9 @@ The module adds the MITM hostname and registers SAIR's request and response hook
 
 **Release Direct Download (Recommended)**:
 ```text
-https://github.com/boitar/sair/releases/latest/download/sair.plugin
+https://github.com/jingchangshi/sair/releases/latest/download/sair.plugin
 ```
-*(Fallback GitHub Raw: `https://raw.githubusercontent.com/boitar/sair/main/loon/sair.plugin`)*
+*(Fallback GitHub Raw: `https://raw.githubusercontent.com/jingchangshi/sair/main/loon/sair.plugin`)*
 
 After enabling it, Loon will show the configurable SAIR arguments.
 
@@ -152,9 +169,9 @@ After enabling it, Loon will show the configurable SAIR arguments.
 
 **Release Direct Download (Recommended)**:
 ```text
-https://github.com/boitar/sair/releases/latest/download/sair.stoverride
+https://github.com/jingchangshi/sair/releases/latest/download/sair.stoverride
 ```
-*(Fallback GitHub Raw: `https://raw.githubusercontent.com/boitar/sair/main/stash/sair.stoverride`)*
+*(Fallback GitHub Raw: `https://raw.githubusercontent.com/jingchangshi/sair/main/stash/sair.stoverride`)*
 
 ### Manual Shadowrocket module installation
 
@@ -162,9 +179,9 @@ https://github.com/boitar/sair/releases/latest/download/sair.stoverride
 
 **Release Direct Download (Recommended)**:
 ```text
-https://github.com/boitar/sair/releases/latest/download/sair.sgmodule
+https://github.com/jingchangshi/sair/releases/latest/download/sair.sgmodule
 ```
-*(Fallback GitHub Raw: `https://raw.githubusercontent.com/boitar/sair/main/shadowrocket/sair.sgmodule`)*
+*(Fallback GitHub Raw: `https://raw.githubusercontent.com/jingchangshi/sair/main/shadowrocket/sair.sgmodule`)*
 
 ### Manual Quantumult X snippet installation
 
@@ -172,9 +189,9 @@ https://github.com/boitar/sair/releases/latest/download/sair.sgmodule
 
 **Release Direct Download (Recommended)**:
 ```text
-https://github.com/boitar/sair/releases/latest/download/sair.snippet
+https://github.com/jingchangshi/sair/releases/latest/download/sair.snippet
 ```
-*(Fallback GitHub Raw: `https://raw.githubusercontent.com/boitar/sair/main/quantumultx/sair.snippet`)*
+*(Fallback GitHub Raw: `https://raw.githubusercontent.com/jingchangshi/sair/main/quantumultx/sair.snippet`)*
 
 ### Manual Egern module installation
 
@@ -182,9 +199,9 @@ https://github.com/boitar/sair/releases/latest/download/sair.snippet
 
 **Release Direct Download (Recommended)**:
 ```text
-https://github.com/boitar/sair/releases/latest/download/sair.yaml
+https://github.com/jingchangshi/sair/releases/latest/download/sair.yaml
 ```
-*(Fallback GitHub Raw: `https://raw.githubusercontent.com/boitar/sair/main/egern/sair.yaml`)*
+*(Fallback GitHub Raw: `https://raw.githubusercontent.com/jingchangshi/sair/main/egern/sair.yaml`)*
 
 ### Configure the model gateway
 
@@ -200,19 +217,16 @@ Every client provides convenient native or visual configuration methods:
    ```
    This serves a self-contained Apple Liquid Glass Web UI featuring quick provider presets (OpenAI, DeepSeek, Gemini, Moonshot, local Ollama), instant persistent storage saving, and an upstream model probe (`/sair/models`). Perfect for Stash, Quantumult X, and Egern without modifying any code.
 
-To reset persistent settings back to defaults, click Reset in the control panel or open:
-```text
-https://prod-yabuli.qianwen.com/sair/reset
-```
+To reset persistent settings back to defaults, click **Reset** inside the `http://sair.box` control panel (legacy `GET /sair/reset` is disabled to prevent CSRF, and resetting also rotates `X-SAIR-Token`).
 
 ### Verify in Safari
 
-Keep the selected proxy client running and open these endpoints in Safari:
+Keep the selected proxy client running and open:
 
-- **Runtime status and active configuration**: [`https://prod-yabuli.qianwen.com/sair/status`](https://prod-yabuli.qianwen.com/sair/status)
-- **Upstream model discovery**: [`https://prod-yabuli.qianwen.com/sair/models`](https://prod-yabuli.qianwen.com/sair/models)
+- **Web console & model discovery**: Open `http://sair.box` (or `http://sair.hub`) and click **Fetch Models** (uses same-origin `POST /sair/models`).
+- **Read-only runtime status (masked JSON)**: [`https://prod-yabuli.qianwen.com/sair/status?format=json`](https://prod-yabuli.qianwen.com/sair/status?format=json)
 
-`/sair/status` exposes only a masked API key. If it does not load, check the MITM hostname and certificate trust first.
+`/sair/status` exposes only a masked API key. If it does not load, check MITM hostname, CA certificate trust, and that the `SAIR Dashboard` rule is enabled.
 
 ## Configuration reference
 
@@ -294,15 +308,15 @@ endpoint=https://openrouter.ai/api/v1/chat/completions&api_key=sk-or-v1-xxxx&mod
 
 | Client | Status | Import entry | Notes |
 | :--- | :---: | :--- | :--- |
-| **Surge** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/boitar/sair/releases/latest/download/sair.sgmodule) | Primary reference client with dual-phase interception, arguments UI, and 16MB body buffering. |
-| **Loon** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/boitar/sair/releases/latest/download/sair.plugin) | Dedicated plugin definition with native form UI arguments and dual-phase scripts. |
-| **Stash** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/boitar/sair/releases/latest/download/sair.stoverride) | Dedicated `.stoverride` definition with argument passing and 16MB multimodal buffer. |
-| **Shadowrocket** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/boitar/sair/releases/latest/download/sair.sgmodule) | Dedicated module definition fully compatible with Surge module conventions. |
-| **Quantumult X** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/boitar/sair/releases/latest/download/sair.snippet) | Dedicated `.snippet` with built-in `$task.fetch` / `$prefs` compatibility and Safari config portal. |
-| **Egern** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/boitar/sair/releases/latest/download/sair.yaml) | Dedicated YAML module definition supporting the `ctx` object model and storage. |
+| **Surge** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/jingchangshi/sair/releases/latest/download/sair.sgmodule) | Primary reference client with dual-phase interception, arguments UI, and 16MB body buffering. |
+| **Loon** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/jingchangshi/sair/releases/latest/download/sair.plugin) | Dedicated plugin definition with native form UI arguments and dual-phase scripts. |
+| **Stash** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/jingchangshi/sair/releases/latest/download/sair.stoverride) | Dedicated `.stoverride` definition with argument passing and 16MB multimodal buffer. |
+| **Shadowrocket** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/jingchangshi/sair/releases/latest/download/sair.sgmodule) | Dedicated module definition fully compatible with Surge module conventions. |
+| **Quantumult X** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/jingchangshi/sair/releases/latest/download/sair.snippet) | Dedicated `.snippet` with built-in `$task.fetch` / `$prefs` compatibility and Safari config portal. |
+| **Egern** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/jingchangshi/sair/releases/latest/download/sair.yaml) | Dedicated YAML module definition supporting the `ctx` object model and storage. |
 
 - SAIR provides dedicated configuration packages across all 6 clients, backed by a unified cross-platform adapter script ([`scripts/sair_adapter.js`](scripts/sair_adapter.js)).
-- For clients without a native argument editing GUI (such as Quantumult X), settings can be updated in real time via Safari at `/sair/config?...`.
+- For clients without a native argument editing GUI (such as Quantumult X, Stash, or Egern), open `http://sair.box` in Safari to save settings via same-origin `POST /sair/config` (legacy `GET /sair/config?...` is disabled for CSRF protection).
 - The official Qwen channel must remain reachable because SAIR uses the original request and SSE session skeleton for response rewriting.
 - Siri's waiting window is short, so complex reasoning models may trigger the official fallback.
 - Visual Intelligence images consume the proxy script request-body buffer; the Surge module sets `max-size` to `16777216` (16 MB).
@@ -368,4 +382,4 @@ This project is intended solely for network protocol research, security evaluati
 
 ## License
 
-Released under the [MIT License](LICENSE). Copyright © 2026 boitar.
+Released under the [MIT License](LICENSE). Hardened fork of [`boitar/sair`](https://github.com/boitar/sair). Copyright © 2026 boitar.
