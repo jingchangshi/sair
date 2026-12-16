@@ -28,6 +28,7 @@
 <p align="center">
   <a href="#核心特性">核心特性</a> ·
   <a href="#工作原理与架构">工作原理</a> ·
+  <a href="#安全加固与使用规范">安全加固</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#一键安装">一键安装</a> ·
   <a href="#参数与配置参考">参数配置</a> ·
@@ -65,7 +66,7 @@
 | **多模态直通** | 递归提取相机控制产生的 Base64 图片或图片 URL，转换为 OpenAI Vision 兼容的 `image_url` 消息。 |
 | **按场景超时** | 为 Siri、视觉智能和写作工具分别设置超时窗口，减少客户端提前断开。 |
 | **官方回退保护** | 自定义网关超时或返回错误时，可自动放行官方千问原始回包。 |
-| **Safari 诊断入口** | 通过 `/sair/status` 查看脱敏运行配置，通过 `/sair/models` 探测上游模型列表。 |
+| **安全加固控制台** | 本地控制台禁用 CORS `*`、不回显明文 API Key，配置保存/模型探测/重置均强制 `POST` + 同源校验 + `X-SAIR-Token` 防 CSRF。 |
 
 ### 原生场景适配
 
@@ -100,6 +101,31 @@ sequenceDiagram
 
 完整网络拓扑、事件层级和 JSON 数据契约见 [`docs/protocol_analysis.md`](docs/protocol_analysis.md)。
 
+## 安全加固与使用规范
+
+本仓库为基于上游 [`boitar/sair`](https://github.com/boitar/sair) 的安全加固分支（`v1.3.0-hardened`），针对安全审计中发现的本地控制台与隐私风险完成了以下整改：
+
+1. **阻断跨域窃取 API Key 与 GET CSRF 篡改**：
+   - 全量移除控制台响应中的 `Access-Control-Allow-Origin: *`，并统一追加 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 与 `Cache-Control: no-store`。
+   - 控制台 HTML 页面**不再回显明文 API Key**（仅展示脱敏占位符，如 `sk-p••••••••xxxx`）。修改其他参数时留空 API Key 即可保持原值不变；如需清空，勾选页面中的「保存时清除已保存的 API Key」后保存。
+   - `/sair/config`、`/sair/models`、`/sair/reset` 全部改为仅接受 **`POST` JSON 请求体**，并强制校验同源头（`Origin` / `Sec-Fetch-Site`）及本地持久化随机令牌 `X-SAIR-Token`。直接通过浏览器地址栏访问旧版 `GET /sair/config?...`、`GET /sair/models`、`GET /sair/reset` 将返回 `405 Method Not Allowed`。
+   - API Key 不再出现在 URL Query 中，避免明文落入 Safari 历史记录或代理客户端请求日志。
+   - 本地虚拟控制台域名已切换为自有子域名 `http://sair.1031989.xyz`（由代理客户端本地 `[Host]` 映射至 `198.18.41.218` 并本地脚本拦截，无需 DNS 解析或搭建服务器），并移除第三方 `.box/.hub/.ai` 域名避免停用模块后外泄。
+2. **用后即焚的临时缓存**：
+   - Phase 1 写入持久化存储的 `SAIR_LATEST_PROMPT`、`SAIR_LATEST_IMAGE`、`SAIR_LATEST_SCENARIO`、`SAIR_LATEST_TIME` 在 Phase 2 完成（成功重写、回退或超时）后会立即清空，避免对话文本与相机图片长期明文残留。
+3. **供应链归属与版本锁定**：
+   - 全部 6 个客户端配置已切换至 `jingchangshi/sair` 并开启控制台 `requires-body=true`（Quantumult X 为 `script-request-body`）以支持 `POST` JSON。
+   - **合入后建议锁定固定 Commit SHA**：将客户端配置中的脚本地址由 `main` 替换为具体提交哈希，防止未来可变分支变动带来供应链风险：
+     ```text
+     https://raw.githubusercontent.com/jingchangshi/sair/<COMMIT_SHA>/scripts/sair_adapter.js
+     ```
+
+> [!IMPORTANT]
+> **日常使用最佳实践**：
+> - **配置完成后关闭控制台规则**：在 `http://sair.1031989.xyz` 完成参数配置后，建议在代理客户端中临时关闭 `SAIR Dashboard` 脚本规则（仅在需要调参时再开启，或改用 Surge / Loon / Shadowrocket 原生参数面板）。
+> - **隐私边界提示**：Dual-Hook 机制仍会将原始请求（含 Prompt 与视觉识别图片）发送至 `prod-yabuli.qianwen.com` 以获取 27 级 SSE 会话骨架，再在响应阶段替换为自定义模型输出。请勿在敏感内容场景下误认为请求未经过官方网关。
+> - **最小权限凭证**：建议为 SAIR 单独创建独立、低额度的 API Key。
+
 ## 快速开始
 
 ### 环境要求
@@ -112,19 +138,19 @@ sequenceDiagram
 ### 一键安装
 
 > [!TIP]
-> 🚀 **[点击打开 Web 在线安装中心（支持 Safari 一键唤醒导入各客户端）](https://boitar.github.io/sair/)**
+> 🚀 **[点击打开 Web 在线安装中心（支持 Safari 一键唤醒导入各客户端）](https://jingchangshi.github.io/sair/)**
 > 在 iOS Safari 中访问该页面，点击一键安装即可无缝调起 Surge、Loon、Stash、Egern、Quantumult X 与 Shadowrocket 自动导入配置。
 
 你也可以直接使用各客户端专属的 **一键安装快捷 URL Scheme**（在 Safari、快捷指令或支持自定义 Scheme 的应用中触发）：
 
 | 客户端 | 快捷安装入口 (URL Scheme · 支持一键无缝更新) | 手动直链配置 (GitHub Raw) | CDN 镜像 (Fastly jsDelivr) |
 | :--- | :--- | :--- | :--- |
-| **Surge** | [点击一键安装 Surge 模块](surge:///install-module?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fsgmodule%2Fsair.sgmodule)<br />`surge:///install-module?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fsgmodule%2Fsair.sgmodule` | [`sair.sgmodule`](https://raw.githubusercontent.com/boitar/sair/main/sgmodule/sair.sgmodule) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/sgmodule/sair.sgmodule) |
-| **Loon** | [点击一键安装 Loon 插件](loon://import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Floon%2Fsair.plugin)<br />`loon://import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Floon%2Fsair.plugin` | [`sair.plugin`](https://raw.githubusercontent.com/boitar/sair/main/loon/sair.plugin) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/loon/sair.plugin) |
-| **Stash** | [点击一键安装 Stash 覆写](stash://install-override?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fstash%2Fsair.stoverride)<br />`stash://install-override?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fstash%2Fsair.stoverride` | [`sair.stoverride`](https://raw.githubusercontent.com/boitar/sair/main/stash/sair.stoverride) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/stash/sair.stoverride) |
-| **Egern** | [点击一键安装 Egern 模块](egern:///modules/new?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fegern%2Fsair.yaml)<br />`egern:///modules/new?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fegern%2Fsair.yaml` | [`sair.yaml`](https://raw.githubusercontent.com/boitar/sair/main/egern/sair.yaml) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/egern/sair.yaml) |
-| **Quantumult X** | [点击一键安装 QX Snippet](quantumult-x:///add-resource?remote-resource=%7B%22rewrite_remote%22%3A%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fquantumultx%2Fsair.snippet%22%5D%7D)<br />`quantumult-x:///add-resource?remote-resource={"rewrite_remote":["https://raw.githubusercontent.com/boitar/sair/main/quantumultx/sair.snippet"]}` | [`sair.snippet`](https://raw.githubusercontent.com/boitar/sair/main/quantumultx/sair.snippet) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/quantumultx/sair.snippet) |
-| **Shadowrocket** | [点击一键安装 Shadowrocket 模块](shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fshadowrocket%2Fsair.sgmodule)<br />`shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fboitar%2Fsair%2Fmain%2Fshadowrocket%2Fsair.sgmodule` | [`sair.sgmodule`](https://raw.githubusercontent.com/boitar/sair/main/shadowrocket/sair.sgmodule) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/boitar/sair@main/shadowrocket/sair.sgmodule) |
+| **Surge** | [点击一键安装 Surge 模块](surge:///install-module?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fsgmodule%2Fsair.sgmodule)<br />`surge:///install-module?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fsgmodule%2Fsair.sgmodule` | [`sair.sgmodule`](https://raw.githubusercontent.com/jingchangshi/sair/main/sgmodule/sair.sgmodule) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/sgmodule/sair.sgmodule) |
+| **Loon** | [点击一键安装 Loon 插件](loon://import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Floon%2Fsair.plugin)<br />`loon://import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Floon%2Fsair.plugin` | [`sair.plugin`](https://raw.githubusercontent.com/jingchangshi/sair/main/loon/sair.plugin) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/loon/sair.plugin) |
+| **Stash** | [点击一键安装 Stash 覆写](stash://install-override?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fstash%2Fsair.stoverride)<br />`stash://install-override?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fstash%2Fsair.stoverride` | [`sair.stoverride`](https://raw.githubusercontent.com/jingchangshi/sair/main/stash/sair.stoverride) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/stash/sair.stoverride) |
+| **Egern** | [点击一键安装 Egern 模块](egern:///modules/new?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fegern%2Fsair.yaml)<br />`egern:///modules/new?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fegern%2Fsair.yaml` | [`sair.yaml`](https://raw.githubusercontent.com/jingchangshi/sair/main/egern/sair.yaml) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/egern/sair.yaml) |
+| **Quantumult X** | [点击一键安装 QX Snippet](quantumult-x:///add-resource?remote-resource=%7B%22rewrite_remote%22%3A%5B%22https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fquantumultx%2Fsair.snippet%22%5D%7D)<br />`quantumult-x:///add-resource?remote-resource={"rewrite_remote":["https://raw.githubusercontent.com/jingchangshi/sair/main/quantumultx/sair.snippet"]}` | [`sair.snippet`](https://raw.githubusercontent.com/jingchangshi/sair/main/quantumultx/sair.snippet) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/quantumultx/sair.snippet) |
+| **Shadowrocket** | [点击一键安装 Shadowrocket 模块](shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fshadowrocket%2Fsair.sgmodule)<br />`shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fjingchangshi%2Fsair%2Fmain%2Fshadowrocket%2Fsair.sgmodule` | [`sair.sgmodule`](https://raw.githubusercontent.com/jingchangshi/sair/main/shadowrocket/sair.sgmodule) | [`Fastly CDN`](https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/shadowrocket/sair.sgmodule) |
 
 ### 手动安装 Surge 模块
 
@@ -132,9 +158,9 @@ sequenceDiagram
 
 **模块下载地址 (推荐 GitHub Raw，支持一键无缝更新)**：
 ```text
-https://raw.githubusercontent.com/boitar/sair/main/sgmodule/sair.sgmodule
+https://raw.githubusercontent.com/jingchangshi/sair/main/sgmodule/sair.sgmodule
 ```
-*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/boitar/sair@main/sgmodule/sair.sgmodule`)*
+*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/sgmodule/sair.sgmodule`)*
 
 模块会自动追加 MITM 主机名，并注册 SAIR 的请求与响应双阶段脚本。
 
@@ -144,9 +170,9 @@ https://raw.githubusercontent.com/boitar/sair/main/sgmodule/sair.sgmodule
 
 **插件下载地址 (推荐 GitHub Raw，支持一键无缝更新)**：
 ```text
-https://raw.githubusercontent.com/boitar/sair/main/loon/sair.plugin
+https://raw.githubusercontent.com/jingchangshi/sair/main/loon/sair.plugin
 ```
-*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/boitar/sair@main/loon/sair.plugin`)*
+*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/loon/sair.plugin`)*
 
 启用插件后，Loon 会显示 SAIR 的可调参数。
 
@@ -156,9 +182,9 @@ https://raw.githubusercontent.com/boitar/sair/main/loon/sair.plugin
 
 **覆写下载地址 (推荐 GitHub Raw，支持一键无缝更新)**：
 ```text
-https://raw.githubusercontent.com/boitar/sair/main/stash/sair.stoverride
+https://raw.githubusercontent.com/jingchangshi/sair/main/stash/sair.stoverride
 ```
-*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/boitar/sair@main/stash/sair.stoverride`)*
+*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/stash/sair.stoverride`)*
 
 ### 手动安装 Shadowrocket 模块
 
@@ -166,9 +192,9 @@ https://raw.githubusercontent.com/boitar/sair/main/stash/sair.stoverride
 
 **模块下载地址 (推荐 GitHub Raw，支持一键无缝更新)**：
 ```text
-https://raw.githubusercontent.com/boitar/sair/main/shadowrocket/sair.sgmodule
+https://raw.githubusercontent.com/jingchangshi/sair/main/shadowrocket/sair.sgmodule
 ```
-*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/boitar/sair@main/shadowrocket/sair.sgmodule`)*
+*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/shadowrocket/sair.sgmodule`)*
 
 ### 手动安装 Quantumult X Snippet
 
@@ -176,9 +202,9 @@ https://raw.githubusercontent.com/boitar/sair/main/shadowrocket/sair.sgmodule
 
 **Snippet 下载地址 (推荐 GitHub Raw，支持一键无缝更新)**：
 ```text
-https://raw.githubusercontent.com/boitar/sair/main/quantumultx/sair.snippet
+https://raw.githubusercontent.com/jingchangshi/sair/main/quantumultx/sair.snippet
 ```
-*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/boitar/sair@main/quantumultx/sair.snippet`)*
+*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/quantumultx/sair.snippet`)*
 
 ### 手动安装 Egern 模块
 
@@ -186,9 +212,9 @@ https://raw.githubusercontent.com/boitar/sair/main/quantumultx/sair.snippet
 
 **模块下载地址 (推荐 GitHub Raw，支持一键无缝更新)**：
 ```text
-https://raw.githubusercontent.com/boitar/sair/main/egern/sair.yaml
+https://raw.githubusercontent.com/jingchangshi/sair/main/egern/sair.yaml
 ```
-*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/boitar/sair@main/egern/sair.yaml`)*
+*(备用 CDN 镜像：`https://fastly.jsdelivr.net/gh/jingchangshi/sair@main/egern/sair.yaml`)*
 
 ### 配置模型网关
 
@@ -198,27 +224,24 @@ https://raw.githubusercontent.com/boitar/sair/main/egern/sair.yaml
 2. **Loon 原生插件面板**：在 **配置 → 插件 → SAIR** 中，Loon 原生卡片提供了各参数输入框与开关选择器。
 3. **Shadowrocket 原生参数面板**：在 **配置 → 模块 → SAIR → 编辑参数** 中，支持与 Surge 一致的原生表单参数修改。
 4. **全客户端通用：Safari 原生 Liquid Glass 可视化控制台**：
-   代理启动后，在 Safari 中直接打开自定义域名：
+   代理启动后，在 Safari 中直接打开本地虚拟域名（无需 DNS 解析或搭建服务器）：
    ```text
-   http://sair.box (或 http://sair.hub)
+   http://sair.1031989.xyz
    ```
    *(备用回退地址：`https://prod-yabuli.qianwen.com/sair`)*
 
    将呈现自包含的 Apple Liquid Glass 风格 Web 控制台，内置专属人格切换（🌸 妹系专属、💼 极简高效、🐱 傲娇陪伴、🤖 默认）、常用模型服务商预设（OpenAI、DeepSeek、Gemini、Moonshot、Ollama）、表单即时保存与上游模型列表探针，修改后自动写入持久化存储并立即生效，无需手动改写任何规则代码（Surge / Loon / Stash / Quantumult X / Shadowrocket / Egern 全平台通用）。
 
-如需清除持久化配置恢复模块默认值，可随时在控制台中点击重置，或在 Safari 访问：
-```text
-https://prod-yabuli.qianwen.com/sair/reset
-```
+如需清除持久化配置恢复模块默认值，请在 `http://sair.1031989.xyz` 控制台中点击 **「恢复默认配置」** 按钮（为防止 CSRF，旧版直接访问 `GET /sair/reset` 已被禁用，重置时也会自动轮换本地 `X-SAIR-Token`）。
 
 ### 在线验证
 
 保持所选代理客户端运行，在 Safari 中访问：
 
-- **运行状态与生效配置**：[`https://prod-yabuli.qianwen.com/sair/status`](https://prod-yabuli.qianwen.com/sair/status)
-- **上游模型列表**：[`https://prod-yabuli.qianwen.com/sair/models`](https://prod-yabuli.qianwen.com/sair/models)
+- **可视化控制台与模型探测**：打开 `http://sair.1031989.xyz`，点击 **「获取所有模型」** 通过同源 `POST /sair/models` 测试上游连通性与模型列表。
+- **只读运行状态（脱敏 JSON）**：[`https://prod-yabuli.qianwen.com/sair/status?format=json`](https://prod-yabuli.qianwen.com/sair/status?format=json)
 
-`/sair/status` 只展示脱敏后的 API Key；如果页面无法打开，优先检查 MITM 主机名和证书信任。
+`/sair/status` 仅返回脱敏后的 API Key，不会泄露明文凭证；如果页面无法打开，优先检查 MITM 主机名、证书信任以及 `SAIR Dashboard` 规则是否已启用。
 
 ## 参数与配置参考
 
@@ -300,15 +323,15 @@ endpoint=https://openrouter.ai/api/v1/chat/completions&api_key=sk-or-v1-xxxx&mod
 
 | 客户端 | 状态 | 导入入口 | 说明 |
 | :--- | :---: | :--- | :--- |
-| **Surge** | ✅ 完整支持 | [一键安装](#一键安装) · [直链下载](https://github.com/boitar/sair/releases/latest/download/sair.sgmodule) | 官方推荐主客户端，支持请求 / 响应双阶段拦截、参数编辑和 16MB 大请求体缓存。 |
-| **Loon** | ✅ 完整支持 | [一键安装](#一键安装) · [直链下载](https://github.com/boitar/sair/releases/latest/download/sair.plugin) | 专用插件定义，原生表单参数可视化配置，新版 Script 语法双阶段拦截。 |
-| **Stash** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/boitar/sair/releases/latest/download/sair.stoverride) | 专用 `.stoverride` 规则覆盖，支持参数传递与 16MB 大请求体多模态图片。 |
-| **Shadowrocket** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/boitar/sair/releases/latest/download/sair.sgmodule) | 专用模块配置，完全兼容 Surge 模块规范与参数配置。 |
-| **Quantumult X** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/boitar/sair/releases/latest/download/sair.snippet) | 专用 `.snippet` 重写，内置兼容层适配 `$task.fetch` / `$prefs`，支持 Safari 动态传参。 |
-| **Egern** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/boitar/sair/releases/latest/download/sair.yaml) | 专用 YAML 模块定义，适配 `ctx` 对象模型与持久化存储。 |
+| **Surge** | ✅ 完整支持 | [一键安装](#一键安装) · [直链下载](https://github.com/jingchangshi/sair/releases/latest/download/sair.sgmodule) | 官方推荐主客户端，支持请求 / 响应双阶段拦截、参数编辑和 16MB 大请求体缓存。 |
+| **Loon** | ✅ 完整支持 | [一键安装](#一键安装) · [直链下载](https://github.com/jingchangshi/sair/releases/latest/download/sair.plugin) | 专用插件定义，原生表单参数可视化配置，新版 Script 语法双阶段拦截。 |
+| **Stash** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/jingchangshi/sair/releases/latest/download/sair.stoverride) | 专用 `.stoverride` 规则覆盖，支持参数传递与 16MB 大请求体多模态图片。 |
+| **Shadowrocket** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/jingchangshi/sair/releases/latest/download/sair.sgmodule) | 专用模块配置，完全兼容 Surge 模块规范与参数配置。 |
+| **Quantumult X** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/jingchangshi/sair/releases/latest/download/sair.snippet) | 专用 `.snippet` 重写，内置兼容层适配 `$task.fetch` / `$prefs`，支持 Safari 动态传参。 |
+| **Egern** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/jingchangshi/sair/releases/latest/download/sair.yaml) | 专用 YAML 模块定义，适配 `ctx` 对象模型与持久化存储。 |
 
 - SAIR 已提供覆盖 6 大主流客户端的专用配置文件，由同一定制的跨平台适配脚本 [`scripts/sair_adapter.js`](scripts/sair_adapter.js) 统一驱动。
-- 在未提供图形化模块参数编辑面板的客户端（如 Quantumult X），可在 Safari 中访问 `/sair/config?...` 动态保存与生效配置。
+- 在未提供图形化模块参数编辑面板的客户端（如 Quantumult X / Stash / Egern），请打开 Safari 访问 `http://sair.1031989.xyz` 通过 Web 控制台的 `POST /sair/config` 保存配置（旧版 URL Query `GET /sair/config?...` 已因防 CSRF 禁用）。
 - 系统必须仍能访问官方千问通道；SAIR 需要原始请求和 SSE 会话骨架来完成响应重写。
 - Siri 场景的等待窗口较短，复杂推理模型可能触发官方回退。
 - 视觉智能图片会占用代理脚本请求体缓冲区；Surge 模块已将 `max-size` 配置为 `16777216`（16 MB）。
@@ -374,4 +397,4 @@ Surge、Loon、Stash、Shadowrocket、Quantumult X 与 Egern 均已完成专用�
 
 ## 开源许可
 
-本项目基于 [MIT License](LICENSE) 开源。Copyright © 2026 boitar.
+本项目基于 [MIT License](LICENSE) 开源，Fork 自上游项目 [`boitar/sair`](https://github.com/boitar/sair)。Copyright © 2026 boitar.
