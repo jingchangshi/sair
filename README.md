@@ -110,6 +110,7 @@ sequenceDiagram
    - 控制台 HTML 页面**不再回显明文 API Key**（仅展示脱敏占位符，如 `sk-p••••••••xxxx`）。修改其他参数时留空 API Key 即可保持原值不变；如需清空，勾选页面中的「保存时清除已保存的 API Key」后保存。
    - `/sair/config`、`/sair/models`、`/sair/reset` 全部改为仅接受 **`POST` JSON 请求体**，并强制校验同源头（`Origin` / `Sec-Fetch-Site`）及本地持久化随机令牌 `X-SAIR-Token`。直接通过浏览器地址栏访问旧版 `GET /sair/config?...`、`GET /sair/models`、`GET /sair/reset` 将返回 `405 Method Not Allowed`。
    - API Key 不再出现在 URL Query 中，避免明文落入 Safari 历史记录或代理客户端请求日志。
+   - 本地虚拟控制台域名已切换为自有子域名 `http://sair.1031989.xyz`（由代理客户端本地 `[Host]` 映射至 `198.18.41.218` 并本地脚本拦截，无需 DNS 解析或搭建服务器），并移除第三方 `.box/.hub/.ai` 域名避免停用模块后外泄。
 2. **用后即焚的临时缓存**：
    - Phase 1 写入持久化存储的 `SAIR_LATEST_PROMPT`、`SAIR_LATEST_IMAGE`、`SAIR_LATEST_SCENARIO`、`SAIR_LATEST_TIME` 在 Phase 2 完成（成功重写、回退或超时）后会立即清空，避免对话文本与相机图片长期明文残留。
 3. **供应链归属与版本锁定**：
@@ -121,7 +122,7 @@ sequenceDiagram
 
 > [!IMPORTANT]
 > **日常使用最佳实践**：
-> - **配置完成后关闭控制台规则**：在 `http://sair.box` 完成参数配置后，建议在代理客户端中临时关闭 `SAIR Dashboard` 脚本规则（仅在需要调参时再开启，或改用 Surge / Loon / Shadowrocket 原生参数面板）。
+> - **配置完成后关闭控制台规则**：在 `http://sair.1031989.xyz` 完成参数配置后，建议在代理客户端中临时关闭 `SAIR Dashboard` 脚本规则（仅在需要调参时再开启，或改用 Surge / Loon / Shadowrocket 原生参数面板）。
 > - **隐私边界提示**：Dual-Hook 机制仍会将原始请求（含 Prompt 与视觉识别图片）发送至 `prod-yabuli.qianwen.com` 以获取 27 级 SSE 会话骨架，再在响应阶段替换为自定义模型输出。请勿在敏感内容场景下误认为请求未经过官方网关。
 > - **最小权限凭证**：建议为 SAIR 单独创建独立、低额度的 API Key。
 
@@ -223,21 +224,21 @@ https://raw.githubusercontent.com/jingchangshi/sair/main/egern/sair.yaml
 2. **Loon 原生插件面板**：在 **配置 → 插件 → SAIR** 中，Loon 原生卡片提供了各参数输入框与开关选择器。
 3. **Shadowrocket 原生参数面板**：在 **配置 → 模块 → SAIR → 编辑参数** 中，支持与 Surge 一致的原生表单参数修改。
 4. **全客户端通用：Safari 原生 Liquid Glass 可视化控制台**：
-   代理启动后，在 Safari 中直接打开自定义域名：
+   代理启动后，在 Safari 中直接打开本地虚拟域名（无需 DNS 解析或搭建服务器）：
    ```text
-   http://sair.box (或 http://sair.hub)
+   http://sair.1031989.xyz
    ```
    *(备用回退地址：`https://prod-yabuli.qianwen.com/sair`)*
 
    将呈现自包含的 Apple Liquid Glass 风格 Web 控制台，内置专属人格切换（🌸 妹系专属、💼 极简高效、🐱 傲娇陪伴、🤖 默认）、常用模型服务商预设（OpenAI、DeepSeek、Gemini、Moonshot、Ollama）、表单即时保存与上游模型列表探针，修改后自动写入持久化存储并立即生效，无需手动改写任何规则代码（Surge / Loon / Stash / Quantumult X / Shadowrocket / Egern 全平台通用）。
 
-如需清除持久化配置恢复模块默认值，请在 `http://sair.box` 控制台中点击 **「恢复默认配置」** 按钮（为防止 CSRF，旧版直接访问 `GET /sair/reset` 已被禁用，重置时也会自动轮换本地 `X-SAIR-Token`）。
+如需清除持久化配置恢复模块默认值，请在 `http://sair.1031989.xyz` 控制台中点击 **「恢复默认配置」** 按钮（为防止 CSRF，旧版直接访问 `GET /sair/reset` 已被禁用，重置时也会自动轮换本地 `X-SAIR-Token`）。
 
 ### 在线验证
 
 保持所选代理客户端运行，在 Safari 中访问：
 
-- **可视化控制台与模型探测**：打开 `http://sair.box`（或 `http://sair.hub`），点击 **「获取所有模型」** 通过同源 `POST /sair/models` 测试上游连通性与模型列表。
+- **可视化控制台与模型探测**：打开 `http://sair.1031989.xyz`，点击 **「获取所有模型」** 通过同源 `POST /sair/models` 测试上游连通性与模型列表。
 - **只读运行状态（脱敏 JSON）**：[`https://prod-yabuli.qianwen.com/sair/status?format=json`](https://prod-yabuli.qianwen.com/sair/status?format=json)
 
 `/sair/status` 仅返回脱敏后的 API Key，不会泄露明文凭证；如果页面无法打开，优先检查 MITM 主机名、证书信任以及 `SAIR Dashboard` 规则是否已启用。
@@ -330,7 +331,7 @@ endpoint=https://openrouter.ai/api/v1/chat/completions&api_key=sk-or-v1-xxxx&mod
 | **Egern** | ✅ 完整适配 | [一键安装](#一键安装) · [直链下载](https://github.com/jingchangshi/sair/releases/latest/download/sair.yaml) | 专用 YAML 模块定义，适配 `ctx` 对象模型与持久化存储。 |
 
 - SAIR 已提供覆盖 6 大主流客户端的专用配置文件，由同一定制的跨平台适配脚本 [`scripts/sair_adapter.js`](scripts/sair_adapter.js) 统一驱动。
-- 在未提供图形化模块参数编辑面板的客户端（如 Quantumult X / Stash / Egern），请打开 Safari 访问 `http://sair.box` 通过 Web 控制台的 `POST /sair/config` 保存配置（旧版 URL Query `GET /sair/config?...` 已因防 CSRF 禁用）。
+- 在未提供图形化模块参数编辑面板的客户端（如 Quantumult X / Stash / Egern），请打开 Safari 访问 `http://sair.1031989.xyz` 通过 Web 控制台的 `POST /sair/config` 保存配置（旧版 URL Query `GET /sair/config?...` 已因防 CSRF 禁用）。
 - 系统必须仍能访问官方千问通道；SAIR 需要原始请求和 SSE 会话骨架来完成响应重写。
 - Siri 场景的等待窗口较短，复杂推理模型可能触发官方回退。
 - 视觉智能图片会占用代理脚本请求体缓冲区；Surge 模块已将 `max-size` 配置为 `16777216`（16 MB）。

@@ -28,7 +28,6 @@
 <p align="center">
   <a href="#key-features">Key features</a> ·
   <a href="#architecture-and-request-flow">Architecture</a> ·
-  <a href="#security-hardening--recommended-usage">Security</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#one-click-installation">One-click install</a> ·
   <a href="#configuration-reference">Configuration</a> ·
@@ -106,6 +105,7 @@ This repository is a hardened fork of [`boitar/sair`](https://github.com/boitar/
    - The HTML console **never embeds the plaintext API key** (shows only a masked hint such as `sk-p••••••••xxxx`). Leave the API key field blank when saving other settings to preserve the existing key, enter a new key to overwrite, or check the explicit clear checkbox to remove it.
    - `/sair/config`, `/sair/models`, and `/sair/reset` now require **`POST` JSON bodies**, same-origin checks (`Origin` / `Sec-Fetch-Site`), and a persistent random `X-SAIR-Token` header. Legacy `GET` calls to those routes return `405 Method Not Allowed`.
    - API keys are no longer passed in URL query strings, preventing leakage into browser history or proxy HTTP logs.
+   - Switched the local virtual console host to `http://sair.1031989.xyz` (intercepted locally via `[Host] = 198.18.41.218`, requiring no DNS record or web server) and removed third-party `.box/.hub/.ai` domains.
 2. **Ephemeral Prompt/Image Cache Cleanup**:
    - `SAIR_LATEST_PROMPT`, `SAIR_LATEST_IMAGE`, `SAIR_LATEST_SCENARIO`, and `SAIR_LATEST_TIME` are immediately wiped upon response completion, fallback, or timeout.
 3. **Supply-Chain Ownership & Commit Pinning**:
@@ -211,19 +211,19 @@ Every client provides convenient native or visual configuration methods:
 2. **Loon Native Plugin Card**: In **Configuration → Plugins → SAIR**, Loon displays native card controls with inputs and toggle switches.
 3. **Shadowrocket Native Argument Editor**: In **Config → Modules → SAIR → Edit Arguments**, Shadowrocket parses Surge module arguments natively.
 4. **Universal: Safari Native Liquid Glass Web Control Panel**:
-   With your proxy active, simply open this URL in Safari:
+   With your proxy active, simply open this local virtual URL in Safari (no DNS record or server required):
    ```text
-   http://sair.box
+   http://sair.1031989.xyz
    ```
    This serves a self-contained Apple Liquid Glass Web UI featuring quick provider presets (OpenAI, DeepSeek, Gemini, Moonshot, local Ollama), instant persistent storage saving, and an upstream model probe (`/sair/models`). Perfect for Stash, Quantumult X, and Egern without modifying any code.
 
-To reset persistent settings back to defaults, click **Reset** inside the `http://sair.box` control panel (legacy `GET /sair/reset` is disabled to prevent CSRF, and resetting also rotates `X-SAIR-Token`).
+To reset persistent settings back to defaults, click **Reset** inside the `http://sair.1031989.xyz` control panel (legacy `GET /sair/reset` is disabled to prevent CSRF, and resetting also rotates `X-SAIR-Token`).
 
 ### Verify in Safari
 
 Keep the selected proxy client running and open:
 
-- **Web console & model discovery**: Open `http://sair.box` (or `http://sair.hub`) and click **Fetch Models** (uses same-origin `POST /sair/models`).
+- **Web console & model discovery**: Open `http://sair.1031989.xyz` and click **Fetch Models** (uses same-origin `POST /sair/models`).
 - **Read-only runtime status (masked JSON)**: [`https://prod-yabuli.qianwen.com/sair/status?format=json`](https://prod-yabuli.qianwen.com/sair/status?format=json)
 
 `/sair/status` exposes only a masked API key. If it does not load, check MITM hostname, CA certificate trust, and that the `SAIR Dashboard` rule is enabled.
@@ -316,7 +316,7 @@ endpoint=https://openrouter.ai/api/v1/chat/completions&api_key=sk-or-v1-xxxx&mod
 | **Egern** | ✅ Full | [One-click](#one-click-installation) · [Direct Download](https://github.com/jingchangshi/sair/releases/latest/download/sair.yaml) | Dedicated YAML module definition supporting the `ctx` object model and storage. |
 
 - SAIR provides dedicated configuration packages across all 6 clients, backed by a unified cross-platform adapter script ([`scripts/sair_adapter.js`](scripts/sair_adapter.js)).
-- For clients without a native argument editing GUI (such as Quantumult X, Stash, or Egern), open `http://sair.box` in Safari to save settings via same-origin `POST /sair/config` (legacy `GET /sair/config?...` is disabled for CSRF protection).
+- For clients without a native argument editing GUI (such as Quantumult X, Stash, or Egern), open `http://sair.1031989.xyz` in Safari to save settings via same-origin `POST /sair/config` (legacy `GET /sair/config?...` is disabled for CSRF protection).
 - The official Qwen channel must remain reachable because SAIR uses the original request and SSE session skeleton for response rewriting.
 - Siri's waiting window is short, so complex reasoning models may trigger the official fallback.
 - Visual Intelligence images consume the proxy script request-body buffer; the Surge module sets `max-size` to `16777216` (16 MB).
