@@ -2,7 +2,7 @@
  * SAIR (国行 Apple 智能大模型重写模组)
  * Universal Multi-Client Rewrite Script for Apple Intelligence (iOS 27.3+)
  * Compatible with Surge, Loon, Stash, Shadowrocket, Quantumult X, and Egern.
- * Repository: https://github.com/boitar/sair
+ * Repository: https://github.com/jingchangshi/sair (hardened fork of boitar/sair)
  * License: MIT
  */
 
@@ -110,6 +110,125 @@ function getRequestHeaders() {
   if (typeof $request !== "undefined" && $request && $request.headers) return $request.headers;
   if (typeof ctx !== "undefined" && ctx && ctx.request && ctx.request.headers) return ctx.request.headers;
   return {};
+}
+
+function getRequestMethod() {
+  if (typeof $request !== "undefined" && $request && $request.method) return String($request.method).toUpperCase();
+  if (typeof ctx !== "undefined" && ctx && ctx.request && ctx.request.method) return String(ctx.request.method).toUpperCase();
+  return "GET";
+}
+
+function getHeaderCaseInsensitive(headers, name) {
+  if (!headers || typeof headers !== "object") return "";
+  const target = String(name).toLowerCase();
+  for (const k of Object.keys(headers)) {
+    if (String(k).toLowerCase() === target) {
+      return String(headers[k] || "");
+    }
+  }
+  return "";
+}
+
+function buildConsoleHeaders(contentType) {
+  return {
+    "Content-Type": contentType || "application/json; charset=utf-8",
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer"
+  };
+}
+
+function maskApiKey(key) {
+  if (!key) return "";
+  const s = String(key);
+  if (s.length <= 8) return "••••••••";
+  return s.slice(0, 4) + "••••••••" + s.slice(-4);
+}
+
+function generateRandomHex(len) {
+  let out = "";
+  if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
+    const bytes = new Uint8Array(Math.ceil(len / 2));
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < bytes.length; i++) {
+      out += bytes[i].toString(16).padStart(2, "0");
+    }
+    return out.slice(0, len);
+  }
+  const chars = "0123456789abcdef";
+  let seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  for (let i = 0; i < len; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const idx = ((seed >>> 24) ^ Math.floor(Math.random() * 16)) & 15;
+    out += chars[idx];
+  }
+  return out;
+}
+
+function getOrCreateConsoleToken() {
+  let token = readPersistent("SAIR_CONSOLE_TOKEN");
+  if (token && /^[a-f0-9]{32}$/i.test(token)) {
+    return token;
+  }
+  token = generateRandomHex(32);
+  writePersistent(token, "SAIR_CONSOLE_TOKEN");
+  return token;
+}
+
+function extractHostFromUrl(u) {
+  const m = String(u || "").match(/^https?:\/\/([^\/:?#]+)/i);
+  return m ? m[1].toLowerCase() : "";
+}
+
+function verifyConsoleMutationRequest(url, headers) {
+  const method = getRequestMethod();
+  if (method === "OPTIONS") {
+    return { ok: false, status: 403, error: "Cross-origin preflight is not permitted" };
+  }
+  if (method !== "POST") {
+    return { ok: false, status: 405, error: "Method Not Allowed: use POST via the local Web console (http://sair.box)" };
+  }
+
+  const secFetchSite = getHeaderCaseInsensitive(headers, "Sec-Fetch-Site").trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
+    return { ok: false, status: 403, error: "Forbidden: cross-site request blocked" };
+  }
+
+  const origin = getHeaderCaseInsensitive(headers, "Origin").trim();
+  if (origin) {
+    const originHost = extractHostFromUrl(origin);
+    const reqHost = (getHeaderCaseInsensitive(headers, "Host").split(":")[0] || extractHostFromUrl(url)).trim().toLowerCase();
+    if (!originHost || !reqHost || originHost !== reqHost) {
+      return { ok: false, status: 403, error: "Forbidden: cross-origin request blocked" };
+    }
+  }
+
+  const providedToken = getHeaderCaseInsensitive(headers, "X-SAIR-Token").trim();
+  const expectedToken = getOrCreateConsoleToken();
+  if (!providedToken || providedToken !== expectedToken) {
+    return { ok: false, status: 403, error: "Forbidden: missing or invalid X-SAIR-Token" };
+  }
+
+  return { ok: true };
+}
+
+function parseJsonRequestBody() {
+  const raw = getRequestBody();
+  if (!raw || !raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === "object") ? parsed : {};
+  } catch (e) {
+    return null;
+  }
+}
+
+function clearEphemeralCache() {
+  writePersistent("", "SAIR_LATEST_PROMPT");
+  writePersistent("", "SAIR_LATEST_IMAGE");
+  writePersistent("", "SAIR_LATEST_SCENARIO");
+  writePersistent("", "SAIR_LATEST_TIME");
 }
 
 function normalizeBodyToString(body) {
@@ -457,11 +576,45 @@ function handleInspectorRoute(url, config) {
     }
   }
 
-  // Route: /models -> fetch models from configured provider
+  const headers = getRequestHeaders();
+  const method = getRequestMethod();
+  const jsonHeaders = buildConsoleHeaders("application/json; charset=utf-8");
+
+  // Block CORS preflight requests on all local console routes
+  if (method === "OPTIONS") {
+    doneWithResponse({
+      status: 403,
+      headers: jsonHeaders,
+      body: JSON.stringify({ error: "Cross-origin requests are disabled for SAIR console" })
+    });
+    return true;
+  }
+
+  // Route: POST /models -> fetch models from configured provider (CSRF & same-origin protected)
   if (url.includes("/models")) {
-    const query = parseUrlQuery(url);
-    const targetEndpoint = (query.endpoint || config.endpoint || "").trim();
-    const targetApiKey = query.api_key !== undefined ? query.api_key.trim() : (config.api_key || "").trim();
+    const auth = verifyConsoleMutationRequest(url, headers);
+    if (!auth.ok) {
+      doneWithResponse({
+        status: auth.status,
+        headers: jsonHeaders,
+        body: JSON.stringify({ error: auth.error })
+      });
+      return true;
+    }
+
+    const payload = parseJsonRequestBody();
+    if (payload === null) {
+      doneWithResponse({
+        status: 400,
+        headers: jsonHeaders,
+        body: JSON.stringify({ error: "Invalid JSON request body" })
+      });
+      return true;
+    }
+
+    const targetEndpoint = String(payload.endpoint || config.endpoint || "").trim();
+    const submittedKey = typeof payload.api_key === "string" ? payload.api_key.trim() : "";
+    const targetApiKey = submittedKey || (config.api_key || "").trim();
 
     let modelsUrl = targetEndpoint;
     if (modelsUrl.includes("/chat/completions")) {
@@ -474,10 +627,10 @@ function handleInspectorRoute(url, config) {
       modelsUrl = modelsUrl.replace(/\/+$/, "") + "/models";
     }
 
-    if (!modelsUrl || !modelsUrl.startsWith("http")) {
+    if (!modelsUrl || !/^https?:\/\//i.test(modelsUrl)) {
       doneWithResponse({
         status: 400,
-        headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
+        headers: jsonHeaders,
         body: JSON.stringify({ error: "Invalid endpoint URL", endpoint: targetEndpoint })
       });
       return true;
@@ -494,11 +647,6 @@ function handleInspectorRoute(url, config) {
       headers: modelHeaders,
       timeout: 12
     }, function(err, resp, data) {
-      const jsonHeaders = {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store, no-cache, must-revalidate",
-        "Access-Control-Allow-Origin": "*"
-      };
       const bodyText = normalizeBodyToString(data);
       const upstreamStatus = resp ? Number(resp.status || resp.statusCode || 0) : 0;
 
@@ -584,8 +732,18 @@ function handleInspectorRoute(url, config) {
     return true;
   }
 
-  // Route: /sair/reset -> clear persistent configuration back to module defaults
+  // Route: POST /sair/reset -> clear persistent configuration back to module defaults
   if (url.includes("/reset")) {
+    const auth = verifyConsoleMutationRequest(url, headers);
+    if (!auth.ok) {
+      doneWithResponse({
+        status: auth.status,
+        headers: jsonHeaders,
+        body: JSON.stringify({ error: auth.error })
+      });
+      return true;
+    }
+
     const keys = [
       "SAIR_ENDPOINT", "SAIR_API_KEY", "SAIR_MODEL", "SAIR_NOTIFY",
       "SAIR_FALLBACK", "SAIR_TIMEOUT_SIRI", "SAIR_TIMEOUT_WRITING", "SAIR_TIMEOUT_VISION",
@@ -595,16 +753,16 @@ function handleInspectorRoute(url, config) {
     for (const k of keys) {
       writePersistent("", k);
     }
+    clearEphemeralCache();
+    // Rotate CSRF token on reset
+    writePersistent(generateRandomHex(32), "SAIR_CONSOLE_TOKEN");
+
     doneWithResponse({
       status: 200,
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store, no-cache, must-revalidate",
-        "Access-Control-Allow-Origin": "*"
-      },
+      headers: jsonHeaders,
       body: JSON.stringify({
         project: "SAIR (国行 Apple 智能大模型重写模组)",
-        version: "1.2.0",
+        version: "1.3.0-hardened",
         client_runtime: detectClient(),
         message: "All persistent settings have been reset to module defaults.",
         timestamp: new Date().toISOString()
@@ -613,96 +771,155 @@ function handleInspectorRoute(url, config) {
     return true;
   }
 
-  // Route: /config or /status or dedicated host root -> inspect or dynamically update configuration
-  if (url.includes("/config") || url.includes("/status") || isDedicatedHost || isSairPath) {
-    let updateNotice = null;
-    const query = parseUrlQuery(url);
+  // Route: POST /sair/config -> update configuration via JSON body (never via GET query string)
+  if (url.includes("/config")) {
+    const auth = verifyConsoleMutationRequest(url, headers);
+    if (!auth.ok) {
+      doneWithResponse({
+        status: auth.status,
+        headers: jsonHeaders,
+        body: JSON.stringify({ error: auth.error })
+      });
+      return true;
+    }
 
-    if (Object.keys(query).length > 0) {
-      const updatedKeys = [];
-      if (query.endpoint) { writePersistent(query.endpoint, "SAIR_ENDPOINT"); updatedKeys.push("endpoint"); }
-      if (query.api_key !== undefined) { writePersistent(query.api_key, "SAIR_API_KEY"); updatedKeys.push("api_key"); }
-      if (query.model) { writePersistent(query.model, "SAIR_MODEL"); updatedKeys.push("model"); }
-      if (query.notify) { writePersistent(query.notify, "SAIR_NOTIFY"); updatedKeys.push("notify"); }
-      if (query.fallback !== undefined) {
-        const val = isTruthy(query.fallback) ? "true" : "false";
-        writePersistent(val, "SAIR_FALLBACK");
-        updatedKeys.push("fallback");
-      }
-      if (query.timeout_siri) { writePersistent(query.timeout_siri, "SAIR_TIMEOUT_SIRI"); updatedKeys.push("timeout_siri"); }
-      if (query.timeout_writing) { writePersistent(query.timeout_writing, "SAIR_TIMEOUT_WRITING"); updatedKeys.push("timeout_writing"); }
-      if (query.timeout_vision) { writePersistent(query.timeout_vision, "SAIR_TIMEOUT_VISION"); updatedKeys.push("timeout_vision"); }
-      if (query.reasoning_effort !== undefined) {
-        const effort = normalizeReasoningEffort(query.reasoning_effort);
-        if (effort) {
-          writePersistent(effort, "SAIR_REASONING_EFFORT");
-          updatedKeys.push("reasoning_effort");
-        }
-      }
-      if (query.max_tokens) {
-        const parsedMaxTokens = parsePositiveInt(query.max_tokens, 0);
-        if (parsedMaxTokens > 0) {
-          writePersistent(String(parsedMaxTokens), "SAIR_MAX_TOKENS");
-          updatedKeys.push("max_tokens");
-        }
-      }
-      if (query.siri_prompt !== undefined) { writePersistent(query.siri_prompt, "SAIR_SIRI_PROMPT"); updatedKeys.push("siri_prompt"); }
-      if (query.siri_persona_enabled !== undefined) {
-        const val = isTruthy(query.siri_persona_enabled) ? "true" : "false";
-        writePersistent(val, "SAIR_SIRI_PERSONA_ENABLED");
-        updatedKeys.push("siri_persona_enabled");
-      }
+    const payload = parseJsonRequestBody();
+    if (payload === null) {
+      doneWithResponse({
+        status: 400,
+        headers: jsonHeaders,
+        body: JSON.stringify({ error: "Invalid JSON request body" })
+      });
+      return true;
+    }
 
-      if (updatedKeys.length > 0) {
-        updateNotice = `Updated configuration keys via URL: ${updatedKeys.join(", ")}`;
+    const updatedKeys = [];
+    if (typeof payload.endpoint === "string" && payload.endpoint.trim()) {
+      const ep = payload.endpoint.trim();
+      if (!/^https?:\/\//i.test(ep)) {
+        doneWithResponse({
+          status: 400,
+          headers: jsonHeaders,
+          body: JSON.stringify({ error: "Invalid endpoint URL: must start with http:// or https://" })
+        });
+        return true;
       }
+      writePersistent(ep, "SAIR_ENDPOINT");
+      updatedKeys.push("endpoint");
+    }
+    if (isTruthy(payload.clear_api_key)) {
+      writePersistent("", "SAIR_API_KEY");
+      updatedKeys.push("api_key(cleared)");
+    } else if (typeof payload.api_key === "string" && payload.api_key.trim() !== "") {
+      writePersistent(payload.api_key.trim(), "SAIR_API_KEY");
+      updatedKeys.push("api_key");
+    }
+    if (typeof payload.model === "string" && payload.model.trim()) {
+      writePersistent(payload.model.trim(), "SAIR_MODEL");
+      updatedKeys.push("model");
+    }
+    if (typeof payload.notify === "string" && payload.notify.trim()) {
+      writePersistent(payload.notify.trim().toLowerCase(), "SAIR_NOTIFY");
+      updatedKeys.push("notify");
+    }
+    if (payload.fallback !== undefined) {
+      writePersistent(isTruthy(payload.fallback) ? "true" : "false", "SAIR_FALLBACK");
+      updatedKeys.push("fallback");
+    }
+    if (payload.timeout_siri !== undefined && String(payload.timeout_siri).trim()) {
+      writePersistent(String(parsePositiveInt(payload.timeout_siri, 7)), "SAIR_TIMEOUT_SIRI");
+      updatedKeys.push("timeout_siri");
+    }
+    if (payload.timeout_writing !== undefined && String(payload.timeout_writing).trim()) {
+      writePersistent(String(parsePositiveInt(payload.timeout_writing, 15)), "SAIR_TIMEOUT_WRITING");
+      updatedKeys.push("timeout_writing");
+    }
+    if (payload.timeout_vision !== undefined && String(payload.timeout_vision).trim()) {
+      writePersistent(String(parsePositiveInt(payload.timeout_vision, 10)), "SAIR_TIMEOUT_VISION");
+      updatedKeys.push("timeout_vision");
+    }
+    if (payload.reasoning_effort !== undefined) {
+      const effort = normalizeReasoningEffort(payload.reasoning_effort);
+      if (effort) {
+        writePersistent(effort, "SAIR_REASONING_EFFORT");
+        updatedKeys.push("reasoning_effort");
+      }
+    }
+    if (payload.max_tokens !== undefined && String(payload.max_tokens).trim()) {
+      const parsedMaxTokens = parsePositiveInt(payload.max_tokens, 0);
+      if (parsedMaxTokens > 0) {
+        writePersistent(String(parsedMaxTokens), "SAIR_MAX_TOKENS");
+        updatedKeys.push("max_tokens");
+      }
+    }
+    if (payload.siri_prompt !== undefined) {
+      writePersistent(String(payload.siri_prompt), "SAIR_SIRI_PROMPT");
+      updatedKeys.push("siri_prompt");
+    }
+    if (payload.siri_persona_enabled !== undefined) {
+      writePersistent(isTruthy(payload.siri_persona_enabled) ? "true" : "false", "SAIR_SIRI_PERSONA_ENABLED");
+      updatedKeys.push("siri_persona_enabled");
     }
 
     const activeConfig = getConfiguration();
+    const safeConfig = Object.assign({}, activeConfig, {
+      api_key: activeConfig.api_key ? maskApiKey(activeConfig.api_key) : "(none)"
+    });
+
+    doneWithResponse({
+      status: 200,
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        success: true,
+        project: "SAIR (国行 Apple 智能大模型重写模组)",
+        version: "1.3.0-hardened",
+        client_runtime: detectClient(),
+        updated_keys: updatedKeys,
+        active_configuration: safeConfig,
+        timestamp: new Date().toISOString()
+      }, null, 2)
+    });
+    return true;
+  }
+
+  // Route: GET /status or dedicated host root -> read-only status JSON or Web dashboard HTML
+  if (url.includes("/status") || isDedicatedHost || isSairPath) {
+    const query = parseUrlQuery(url);
+    const activeConfig = getConfiguration();
     const clientRuntime = detectClient();
 
-    const headers = getRequestHeaders();
-    const accept = (headers.Accept || headers.accept || "").toLowerCase();
-
-    // Determine output format:
-    // Only return JSON if explicit format=json is specified, or hitting /sair/status without HTML Accept header
+    const accept = getHeaderCaseInsensitive(headers, "Accept").toLowerCase();
     const isExplicitJson = query.format === "json";
-    const isStatusOnly = url.includes("/status") && !url.includes("/config") && !isDedicatedHost;
+    const isStatusOnly = url.includes("/status") && !isDedicatedHost;
     const isBrowserHtmlRequest = accept.includes("text/html") || query.format === "html";
     const wantsJson = isExplicitJson || (isStatusOnly && !isBrowserHtmlRequest);
 
     if (!wantsJson) {
-      const html = renderWebConfigDashboard(activeConfig, clientRuntime, updateNotice);
+      const consoleToken = getOrCreateConsoleToken();
+      const html = renderWebConfigDashboard(activeConfig, clientRuntime, null, consoleToken);
       doneWithResponse({
         status: 200,
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store, no-cache, must-revalidate",
-          "Access-Control-Allow-Origin": "*"
-        },
+        headers: buildConsoleHeaders("text/html; charset=utf-8"),
         body: html
       });
       return true;
     }
 
     const safeConfig = Object.assign({}, activeConfig, {
-      api_key: activeConfig.api_key ? (activeConfig.api_key.slice(0, 4) + "••••••••" + activeConfig.api_key.slice(-4)) : "(none)"
+      api_key: activeConfig.api_key ? maskApiKey(activeConfig.api_key) : "(none)"
     });
 
     const responsePayload = {
       project: "SAIR (国行 Apple 智能大模型重写模组)",
-      version: "1.2.0",
+      version: "1.3.0-hardened",
       client_runtime: clientRuntime,
       active_configuration: safeConfig,
       timestamp: new Date().toISOString()
     };
-    if (updateNotice) {
-      responsePayload.notice = updateNotice;
-    }
 
     doneWithResponse({
       status: 200,
-      headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
+      headers: jsonHeaders,
       body: JSON.stringify(responsePayload, null, 2)
     });
     return true;
@@ -721,9 +938,11 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-function renderWebConfigDashboard(config, clientRuntime, updateNotice) {
+function renderWebConfigDashboard(config, clientRuntime, updateNotice, consoleToken) {
   const safeEndpoint = escapeHtml(config.endpoint || "https://api.openai.com/v1/chat/completions");
-  const rawKey = escapeHtml(config.api_key || "");
+  const hasApiKey = Boolean(config.api_key && String(config.api_key).trim());
+  const maskedKey = hasApiKey ? escapeHtml(maskApiKey(config.api_key)) : "";
+  const safeToken = escapeHtml(consoleToken || "");
   const safeModel = escapeHtml(config.model || "gpt-4o-mini");
   const notifyVal = config.notify || "error";
   const fallbackChecked = config.fallback !== false ? "checked" : "";
@@ -1243,9 +1462,14 @@ function renderWebConfigDashboard(config, clientRuntime, updateNotice) {
         <div class="form-group">
           <label class="form-label" for="api_key">上游 API Key (Bearer Token)</label>
           <div class="input-wrapper">
-            <input type="password" id="api_key" name="api_key" value="${rawKey}" placeholder="sk-..." />
+            <input type="password" id="api_key" name="api_key" value="" autocomplete="off" placeholder="${hasApiKey ? ("已配置 (" + maskedKey + ")，留空保持不变") : "sk-..."}" />
             <button type="button" class="toggle-pwd" id="btnTogglePwd" onclick="togglePassword(event)">显示</button>
           </div>
+          <div class="field-hint" id="apiKeyStatusHint">🔒 安全加固：页面不回显明文 API Key。${hasApiKey ? ("当前已保存：<code>" + maskedKey + "</code>（留空保存将保留原 Key，输入新值则覆盖）。") : "当前尚未配置 API Key。"}</div>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--text-muted);cursor:pointer;">
+            <input type="checkbox" id="clear_api_key" name="clear_api_key" style="width:auto;" />
+            保存时清除已保存的 API Key
+          </label>
         </div>
 
         <div class="form-group">
@@ -1375,7 +1599,7 @@ function renderWebConfigDashboard(config, clientRuntime, updateNotice) {
 
     <div class="footer-links">
       <p>持久化存储将覆盖模块默认参数 · 适用于全客户端<br />
-      本地地址：<a href="http://sair.box">http://sair.box</a> · <a href="http://sair.hub">http://sair.hub</a> · <a href="/sair/status?format=json" target="_blank">查看 JSON 状态</a> · <a href="https://github.com/boitar/sair" target="_blank">GitHub: boitar/sair</a> · <a href="https://linux.do" target="_blank" rel="noopener noreferrer">LINUX DO 社区</a></p>
+      本地地址：<a href="http://sair.box">http://sair.box</a> · <a href="http://sair.hub">http://sair.hub</a> · <a href="/sair/status?format=json" target="_blank">查看 JSON 状态</a> · <a href="https://github.com/jingchangshi/sair" target="_blank">GitHub: jingchangshi/sair</a> · <a href="https://linux.do" target="_blank" rel="noopener noreferrer">LINUX DO 社区</a></p>
     </div>
   </div>
 
@@ -1396,6 +1620,7 @@ function renderWebConfigDashboard(config, clientRuntime, updateNotice) {
     var BTN_FETCH_DEFAULT_HTML = '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg> 获取所有模型';
     var BTN_FETCH_BOTTOM_DEFAULT_HTML = '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg> 获取并选择上游模型列表 (/sair/models)';
     var BTN_SAVE_DEFAULT_HTML = '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"></path></svg> 保存配置并立即生效';
+    var SAIR_CSRF_TOKEN = "${safeToken}";
     var isFetchingModels = false;
     var isSavingConfig = false;
     var lastToggleTime = 0;
@@ -1489,24 +1714,55 @@ function renderWebConfigDashboard(config, clientRuntime, updateNotice) {
         btn.innerText = "正在保存并生效...";
       }
 
-      var params = new URLSearchParams();
-      params.append("endpoint", document.getElementById("endpoint").value.trim());
-      params.append("api_key", document.getElementById("api_key").value.trim());
-      params.append("model", document.getElementById("model").value.trim());
-      params.append("notify", document.getElementById("notify").value);
-      params.append("fallback", document.getElementById("fallback").checked ? "true" : "false");
-      params.append("timeout_siri", document.getElementById("timeout_siri").value.trim());
-      params.append("timeout_writing", document.getElementById("timeout_writing").value.trim());
-      params.append("timeout_vision", document.getElementById("timeout_vision").value.trim());
-      params.append("reasoning_effort", document.getElementById("reasoning_effort").value);
-      params.append("max_tokens", document.getElementById("max_tokens").value.trim());
-      params.append("siri_persona_enabled", document.getElementById("siri_persona_enabled").checked ? "true" : "false");
-      params.append("siri_prompt", document.getElementById("siri_prompt").value.trim());
-      params.append("format", "json");
+      var clearKeyEl = document.getElementById("clear_api_key");
+      var apiKeyInput = document.getElementById("api_key");
+      var payload = {
+        endpoint: document.getElementById("endpoint").value.trim(),
+        model: document.getElementById("model").value.trim(),
+        notify: document.getElementById("notify").value,
+        fallback: document.getElementById("fallback").checked,
+        timeout_siri: document.getElementById("timeout_siri").value.trim(),
+        timeout_writing: document.getElementById("timeout_writing").value.trim(),
+        timeout_vision: document.getElementById("timeout_vision").value.trim(),
+        reasoning_effort: document.getElementById("reasoning_effort").value,
+        max_tokens: document.getElementById("max_tokens").value.trim(),
+        siri_persona_enabled: document.getElementById("siri_persona_enabled").checked,
+        siri_prompt: document.getElementById("siri_prompt").value.trim(),
+        clear_api_key: Boolean(clearKeyEl && clearKeyEl.checked)
+      };
+      var typedKey = apiKeyInput ? apiKeyInput.value.trim() : "";
+      if (typedKey) {
+        payload.api_key = typedKey;
+      }
 
-      fetch("/sair/config?" + params.toString())
-        .then(function(resp) { return resp.json(); })
+      fetch("/sair/config", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-SAIR-Token": SAIR_CSRF_TOKEN
+        },
+        body: JSON.stringify(payload)
+      })
+        .then(function(resp) {
+          if (!resp.ok) {
+            return resp.text().then(function(t) { throw new Error("HTTP " + resp.status + ": " + t); });
+          }
+          return resp.json();
+        })
         .then(function(json) {
+          if (apiKeyInput) apiKeyInput.value = "";
+          if (clearKeyEl) clearKeyEl.checked = false;
+          var masked = json && json.active_configuration ? json.active_configuration.api_key : "";
+          var hintEl = document.getElementById("apiKeyStatusHint");
+          if (hintEl) {
+            if (masked && masked !== "(none)") {
+              hintEl.textContent = "🔒 安全加固：页面不回显明文 API Key。当前已保存：" + masked + "（留空保存将保留原 Key，输入新值则覆盖）。";
+              if (apiKeyInput) apiKeyInput.placeholder = "已配置 (" + masked + ")，留空保持不变";
+            } else {
+              hintEl.textContent = "🔒 安全加固：页面不回显明文 API Key。当前尚未配置 API Key。";
+              if (apiKeyInput) apiKeyInput.placeholder = "sk-...";
+            }
+          }
           showToast("✅ 配置保存成功！持久化参数已即时生效");
         })
         .catch(function(err) {
@@ -1556,9 +1812,17 @@ function renderWebConfigDashboard(config, clientRuntime, updateNotice) {
         btnBottom.innerText = "⏳ 正在拉取上游模型列表...";
       }
 
-      var fetchUrl = "/sair/models?endpoint=" + encodeURIComponent(ep) + "&api_key=" + encodeURIComponent(key) + "&_t=" + Date.now();
+      var modelReqBody = { endpoint: ep };
+      if (key) modelReqBody.api_key = key;
 
-      fetch(fetchUrl)
+      fetch("/sair/models", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-SAIR-Token": SAIR_CSRF_TOKEN
+        },
+        body: JSON.stringify(modelReqBody)
+      })
         .then(function(resp) {
           if (!resp.ok) {
             return resp.text().then(function(t) {
@@ -1686,8 +1950,20 @@ function renderWebConfigDashboard(config, clientRuntime, updateNotice) {
 
     function resetConfig() {
       if (!confirm("确定要恢复默认配置并清除所有本地持久化参数吗？")) return;
-      fetch("/sair/reset")
-        .then(function(resp) { return resp.json(); })
+      fetch("/sair/reset", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-SAIR-Token": SAIR_CSRF_TOKEN
+        },
+        body: "{}"
+      })
+        .then(function(resp) {
+          if (!resp.ok) {
+            return resp.text().then(function(t) { throw new Error("HTTP " + resp.status + ": " + t); });
+          }
+          return resp.json();
+        })
         .then(function(json) {
           showToast("✅ 已恢复默认配置！正在刷新页面...");
           setTimeout(function() { location.reload(); }, 1000);
@@ -2089,6 +2365,7 @@ function replaceStreamText(originalSseBody, replyText, userPrompt, scenario) {
     }
     if (!finished) {
       finished = true;
+      clearEphemeralCache();
       if (body) {
         done({ body: body });
       } else {
